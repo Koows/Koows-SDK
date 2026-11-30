@@ -16,8 +16,8 @@ const storySchema = z.object({
   stories_tags: lenient(z.object({ tags: tagSchema })).default([]),
 })
 const nodeSchema: z.ZodType<TipTapNode> = z.lazy(() => z.object({
-  type: z.string(), text: z.string().optional(), attrs: z.record(z.unknown()).optional(),
-  marks: z.array(z.object({ type: z.string(), attrs: z.record(z.unknown()).optional() })).optional(),
+  type: z.string(), text: z.string().optional(), attrs: z.record(z.string(), z.unknown()).optional(),
+  marks: z.array(z.object({ type: z.string(), attrs: z.record(z.string(), z.unknown()).optional() })).optional(),
   content: z.array(nodeSchema).optional(),
 }))
 const detailSchema = storySchema.extend({

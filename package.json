@@ -1,6 +1,6 @@
 {
   "name": "@isitwa/koows",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Server-side client for Koows publications: stories, search, tags, TipTap rendering, RSS and SEO.",
   "license": "MIT",
   "type": "module",

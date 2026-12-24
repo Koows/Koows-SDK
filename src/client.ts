@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { deltaToDoc, validSlug } from "./content.ts"
+import { deltaToDoc, safeImage, validSlug } from "./content.ts"
 import type { TipTapNode } from "./content.ts"
 
 const tagSchema = z.object({ tag: z.string(), slug: z.string().refine(validSlug) })
@@ -34,6 +34,36 @@ const listSchema = z.object({
   total: z.number().int().nonnegative(), totalPages: z.number().int().nonnegative(), currentPage: z.number().int().positive(),
   stories: lenient(storySchema), tag: tagSchema.extend({ id: z.number().optional() }).optional(),
 })
+// Only fields a public site may show. The info endpoint also returns plugin secrets: never pass the raw data on.
+const text = z.string().trim().min(1).max(500).optional().catch(undefined)
+const match = (pattern: RegExp) => z.string().trim().regex(pattern).optional().catch(undefined)
+const setting = z.object({ setting_key: z.string(), setting_value: z.unknown(), enabled: z.boolean().optional() })
+const menuSchema = z.object({ name: z.string(), type: z.coerce.number(), story: z.object({ slug: z.string().optional(), value: z.unknown() }).nullish() })
+const publicationSchema = z.object({
+  name: z.string().trim().min(1).max(200), slug: z.string().optional().catch(undefined), tagline: text, language: match(/^[a-z]{2}(-[A-Za-z]{2})?$/),
+  logo: z.unknown(), avatar: z.unknown(), domain: text, allow_index: z.unknown(),
+  seo_info: z.object({ title: text, description: text }).nullish().catch(null),
+  other: z.object({ favicon: z.unknown(), analytic: z.unknown(), gPublisher: z.unknown(), slotId: z.unknown() }).partial().nullish().catch(null),
+  other_info: z.object({ email: match(/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i), twitter: match(/^@?[A-Za-z0-9_]{1,15}$/), facebook: match(/^[A-Za-z0-9.]{1,50}$/) }).partial().nullish().catch(null),
+  menus: z.object({ menus: lenient(menuSchema).optional(), menuLink: z.unknown(), menuName: text, customLink: z.unknown() }).nullish().catch(null),
+  publication_settings: lenient(setting).optional().catch([]),
+})
+const analyticsId = match(/^G-[A-Z0-9]{4,20}$/)
+const adsensePublisher = match(/^ca-pub-\d{10,20}$/)
+const adsenseSlot = match(/^\d{5,20}$/)
+
+export type Publication = {
+  name: string; tagline?: string; description?: string; seoTitle?: string; language?: string
+  logo?: string; favicon?: string; allowIndex: boolean
+  social: { twitter?: string; facebook?: string; email?: string }
+  /** Navigation from Koows Settings → Menus: tags and stories map to this theme's routes, plus the custom link. */
+  menu: { label: string; href: string }[]
+  /** Google Analytics 4 measurement id (G-…), only when set and well formed. */
+  analyticsId?: string
+  /** Google AdSense ids, only when set and well formed. */
+  adsense?: { publisherId: string; slotId?: string }
+}
+
 export type Story = z.infer<typeof storySchema>
 export type StoryDetail = z.infer<typeof detailSchema>
 export type StoryList = z.infer<typeof listSchema>
@@ -137,7 +167,35 @@ export function createKoows(options: KoowsOptions) {
     return [...new Map(stories.map(story => [story.slug, story])).values()]
   }
 
-  return { getStories, getStory, getRelated, searchStories, getSitemapStories }
+  /** Name, logo, menu, Analytics and AdSense ids set in Koows, so a theme needs no code change when they change. Null on failure. */
+  async function getPublication(): Promise<Publication | null> {
+    let data: z.infer<typeof publicationSchema>
+    try { data = z.object({ status: z.literal(1), data: publicationSchema }).parse(await request("")).data }
+    catch { return null }
+    const settings = new Map((data.publication_settings || []).filter(s => s.enabled !== false).map(s => [s.setting_key, s.setting_value]))
+    const ads = Array.isArray(settings.get("g-adsense")) ? (settings.get("g-adsense") as Record<string, unknown>[])[0] : undefined
+    const publisherId = adsensePublisher.parse(ads?.publisherId ?? data.other?.gPublisher)
+    const menu: Publication["menu"] = []
+    for (const item of data.menus?.menus || []) {
+      const label = item.name.trim().slice(0, 60)
+      const slug = item.type === 1 ? item.story?.slug : item.type === 2 ? item.story?.value : undefined
+      // Feature pages, web stories and custom pages have no route in a self-hosted theme.
+      if (label && validSlug(slug)) menu.push({ label, href: item.type === 1 ? `/tag/${slug}` : `/blog/${slug}` })
+    }
+    const custom = data.menus?.customLink ? safeImage(data.menus.menuLink) : undefined
+    if (custom && data.menus?.menuName) menu.push({ label: data.menus.menuName.slice(0, 60), href: custom })
+    return {
+      name: data.name, tagline: data.tagline, description: data.seo_info?.description || data.tagline, seoTitle: data.seo_info?.title, language: data.language,
+      logo: safeImage(data.avatar) || safeImage(data.logo), favicon: safeImage(data.other?.favicon),
+      allowIndex: data.allow_index !== 0 && data.allow_index !== false,
+      social: { twitter: data.other_info?.twitter?.replace(/^@/, ""), facebook: data.other_info?.facebook, email: data.other_info?.email },
+      menu,
+      analyticsId: analyticsId.parse(settings.get("g-analytics") ?? data.other?.analytic),
+      adsense: publisherId ? { publisherId, slotId: adsenseSlot.parse(ads?.slotId ?? data.other?.slotId) } : undefined,
+    }
+  }
+
+  return { getStories, getStory, getRelated, searchStories, getSitemapStories, getPublication }
 }
 
 export type KoowsClient = ReturnType<typeof createKoows>

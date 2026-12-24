@@ -48,6 +48,48 @@ if (story) {
 }
 ```
 
+### Publication settings: name, logo, menu, Analytics, AdSense
+
+Read what the publication owner set in Koows, so your site picks up changes without a code change or redeploy:
+
+```ts
+const pub = await blog.getPublication()   // null if the API fails: fall back to your own defaults
+// pub.name, pub.tagline, pub.description, pub.logo, pub.favicon, pub.language
+// pub.menu: [{ label, href }]: Settings → Menus, tags as /tag/<slug>, stories as /blog/<slug>, plus the custom link
+// pub.social: { twitter, facebook, email }
+// pub.analyticsId: "G-…" (Google Analytics 4), pub.adsense: { publisherId: "ca-pub-…", slotId }
+```
+
+| Koows setting | Field |
+|---|---|
+| Info: name, tagline, SEO description and title, language | `name`, `tagline`, `description`, `seoTitle`, `language` |
+| Info: logo / avatar, favicon | `logo`, `favicon` |
+| Menus | `menu` (feature pages, web stories and custom pages are left out: they have no route on a self-hosted site) |
+| Plugins: Google Analytics | `analyticsId` |
+| Plugins: Google AdSense | `adsense` |
+| Info: social links and contact email | `social` |
+
+Every value is validated: images must be http(s) URLs, `analyticsId` must look like `G-XXXX`, `adsense.publisherId` like `ca-pub-` and digits, and menu links must be valid slugs. Anything else comes back `undefined`, so you can put these ids into script tags safely. Plugin keys and secrets are never returned. Custom scripts from **Advance → Scripts & extras** are not returned either: they can run any code on your site, so add them to your own code yourself.
+
+Pass the logo to the SEO helpers so social cards use it: `{ origin, name, description, logo: pub?.logo }`.
+
+Example (Next.js layout, Google Analytics and AdSense):
+
+```tsx
+import Script from "next/script"
+
+const pub = await blog.getPublication()
+// in <head> / <body>:
+{pub?.analyticsId && <>
+  <Script src={`https://www.googletagmanager.com/gtag/js?id=${pub.analyticsId}`} strategy="afterInteractive" />
+  <Script id="ga" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config","${pub.analyticsId}")`}</Script>
+</>}
+{pub?.adsense && <Script async crossOrigin="anonymous" strategy="afterInteractive"
+  src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${pub.adsense.publisherId}`} />}
+```
+
+Ready-made themes that use all of this: [Bento](https://github.com/Koows/Bento), [Newspaper](https://github.com/Koows/Newspaper), [Pagely](https://github.com/Koows/Pagely), [Plinth](https://github.com/Koows/Plinth).
+
 Call it only from server code (server components, route handlers, API routes). `createKoows` throws if it runs in a browser with an `apiKey`.
 
 ### Without a key
@@ -69,6 +111,7 @@ New self-hosted sites need an `apiKey`.
 | `getRelated(id)` | Related stories, `[]` on failure |
 | `searchStories(query)` | Matching stories, `[]` on failure |
 | `getSitemapStories()` | All published stories, deduplicated |
+| `getPublication()` | Publication name, logo, favicon, menu, social links, Analytics and AdSense ids, or `null` |
 | `deltaToDoc(delta)` | TipTap doc from a Quill delta (the SDK already applies it to old stories) |
 | `prepareDocument(doc, title)` | `{ content, toc }`: content without a duplicate title, with heading ids |
 | `renderContent(nodes)` (`@isitwa/koows/render`) | React elements for TipTap content: headings, lists, code blocks with copy, tables, FAQ, images, embeds |

@@ -140,3 +140,36 @@ test("apiKey is sent as a bearer token and refused in a browser", async t => {
   g.window = {}
   try { assert.throws(() => createKoows({ apiKey: "k" }), /server/) } finally { delete g.window }
 })
+test("getPublication returns only validated public fields, never plugin secrets", async t => {
+  t.mock.method(globalThis, "fetch", async (input: URL) => {
+    assert.equal(input.href, "https://api.koows.com/p/")
+    return Response.json({ status: 1, data: {
+      name: "Pub", tagline: "Tag", language: "en", allow_index: 1,
+      logo: "https://img.koows.com/logo.png", avatar: "javascript:alert(1)",
+      seo_info: { title: "SEO", description: "Desc" },
+      other: { favicon: "https://img.koows.com/f.png", analytic: "G-ABC123", gPublisher: "ca-pub-1234567890", slotId: "999" },
+      other_info: { twitter: "@pub", facebook: "pub", email: "a@b.co" },
+      menus: { customLink: true, menuLink: "https://example.com/", menuName: "Home site", menus: [
+        { name: "TS", type: 1, story: { slug: "typescript", value: 1 } },
+        { name: "Post", type: 2, story: { value: "a-post" } },
+        { name: "Bad", type: 2, story: { value: "../x" } },
+        { name: "Feature", type: 3, story: { value: 1 } },
+      ] },
+      publication_settings: [
+        { setting_key: "g-adsense", enabled: true, setting_value: [{ publisherId: "ca-pub-9876543210", slotId: "1904872131" }] },
+        { setting_key: "g-analytics", enabled: true, setting_value: "<script>" },
+        { setting_key: "gravitec", enabled: true, setting_value: { appSecret: "SECRET" } },
+      ],
+    } })
+  })
+  const pub = await createKoows({ apiKey: "kpub_test" }).getPublication()
+  assert.doesNotMatch(JSON.stringify(pub), /SECRET|javascript|<script>/)
+  assert.equal(pub?.logo, "https://img.koows.com/logo.png")
+  assert.equal(pub?.analyticsId, undefined) // the enabled setting is malformed, so nothing is injected
+  assert.deepEqual(pub?.adsense, { publisherId: "ca-pub-9876543210", slotId: "1904872131" })
+  assert.deepEqual(pub?.menu, [{ label: "TS", href: "/tag/typescript" }, { label: "Post", href: "/blog/a-post" }, { label: "Home site", href: "https://example.com/" }])
+  assert.deepEqual(pub?.social, { twitter: "pub", facebook: "pub", email: "a@b.co" })
+  assert.equal(pub?.description, "Desc")
+  t.mock.method(globalThis, "fetch", async () => Response.json({ status: 0 }))
+  assert.equal(await createKoows({ apiKey: "kpub_test" }).getPublication(), null)
+})

@@ -1,9 +1,10 @@
 import type { StoryDetail } from "./client.ts"
 import { safeImage, nodeText, type TipTapNode } from "./content.ts"
 
-export type BlogSite = { origin: string; name: string; description: string }
+/** `logo`: absolute image URL, e.g. getPublication().logo. Default `${origin}/logo.png`. */
+export type BlogSite = { origin: string; name: string; description: string; logo?: string }
 
-const logo = (site: BlogSite) => `${site.origin}/logo.png`
+const logo = (site: BlogSite) => site.logo || `${site.origin}/logo.png`
 
 export function listingMetadata(site: BlogSite, title: string, path: string, description = site.description) {
   return {

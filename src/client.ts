@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { validSlug } from "./content.ts"
+import { deltaToDoc, validSlug } from "./content.ts"
 import type { TipTapNode } from "./content.ts"
 
 const tagSchema = z.object({ tag: z.string(), slug: z.string().refine(validSlug) })
@@ -21,10 +21,15 @@ const nodeSchema: z.ZodType<TipTapNode> = z.lazy(() => z.object({
   content: z.array(nodeSchema).optional(),
 }))
 const detailSchema = storySchema.extend({
-  editor: nodeSchema.nullish(), editor_version: z.number().nullish(),
+  // editor_version 1 stories hold a Quill delta. Bad content must not hide the story, so it becomes null instead.
+  editor: z.unknown().optional(), editor_version: z.number().nullish(),
   seo_title: z.string().nullish(), seo_description: z.string().nullish(),
   cover_image: z.string().nullish(), modified_date: z.string().nullish(), allow_index: z.union([z.boolean(), z.literal(0), z.literal(1)]).nullish().transform(value => value == null ? undefined : value === true || value === 1),
-}).transform(story => ({ ...story, excert: story.excert || story.seo_description || "" }))
+}).transform(story => ({
+  ...story, excert: story.excert || story.seo_description || "",
+  /** Always a TipTap doc, converted from Quill for editor_version 1 stories, or null. */
+  editor: story.editor_version === 2 ? nodeSchema.nullable().catch(null).parse(story.editor ?? null) : deltaToDoc(story.editor),
+}))
 const listSchema = z.object({
   total: z.number().int().nonnegative(), totalPages: z.number().int().nonnegative(), currentPage: z.number().int().positive(),
   stories: lenient(storySchema), tag: tagSchema.extend({ id: z.number().optional() }).optional(),

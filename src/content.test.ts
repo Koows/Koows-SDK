@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { createElement as h } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { parsePage, parseQuery, validSlug, safeLink, safeImage, safeEmbed, prepareDocument, jsonLd, sizedImage, srcSet, legacySlug } from "./content.ts"
+import { parsePage, parseQuery, validSlug, safeLink, safeImage, safeEmbed, prepareDocument, deltaToDoc, nodeText, jsonLd, sizedImage, srcSet, legacySlug } from "./content.ts"
 import { renderContent } from "./renderer.ts"
 import type { TipTapNode } from "./content.ts"
 
@@ -94,4 +94,24 @@ test("legacySlug strips the old 5-char Koows suffix", () => {
   assert.equal(legacySlug("8-best-ecommerce-website-builders-in-india-2026-comparison-laaf4"), "8-best-ecommerce-website-builders-in-india-2026-comparison")
   assert.equal(legacySlug("a"), null)
   assert.equal(legacySlug("abcde"), null)
+})
+test("Quill delta from old stories converts to safe TipTap nodes", () => {
+  const doc = deltaToDoc({ ops: [
+    { insert: "Intro " }, { insert: "bold", attributes: { bold: true } }, { insert: " and " }, { insert: "site", attributes: { link: "example.com" } }, { insert: "\n" },
+    { insert: { image: "https://img.koows.com/a.png" }, attributes: { style: "display: block" } },
+    { insert: "\nTitle" }, { insert: "\n", attributes: { header: 2 } },
+    { insert: "one" }, { insert: "\n", attributes: { list: "bullet" } }, { insert: "two" }, { insert: "\n", attributes: { list: "bullet" } },
+    { insert: "let a = 1" }, { insert: "\n", attributes: { "code-block": "plain" } }, { insert: "let b = 2" }, { insert: "\n", attributes: { "code-block": "plain" } },
+    { insert: "bad", attributes: { link: "javascript:alert(1)" } }, { insert: "\n" },
+  ] })
+  assert.deepEqual(doc?.content?.map(node => node.type), ["paragraph", "image", "heading", "bulletList", "codeBlock", "paragraph"])
+  assert.equal(doc?.content?.[3].content?.length, 2)
+  assert.equal(nodeText(doc!.content![4]), "let a = 1\nlet b = 2")
+  const result = html(doc!.content!)
+  assert.match(result, /<strong>bold<\/strong>/)
+  assert.match(result, /href="https:\/\/example.com\/"/)
+  assert.match(result, /<img src="https:\/\/img.koows.com\/a.png"/)
+  assert.doesNotMatch(result, /javascript:/)
+  assert.equal(deltaToDoc(null), null)
+  assert.equal(deltaToDoc({ type: "doc" }), null)
 })

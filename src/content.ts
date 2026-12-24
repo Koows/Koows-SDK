@@ -94,6 +94,64 @@ export function prepareDocument(doc: TipTapNode | null | undefined, title: strin
   return { content: content.map(visit), toc }
 }
 
+type DeltaOp = { insert?: unknown; attributes?: Record<string, unknown> }
+
+/**
+ * Converts a Quill delta (editor_version 1 stories) to a TipTap doc, so old stories go through the same safe renderer.
+ * Inline: bold, italic, underline, code, link. Lines: header, list, blockquote, code-block. Embeds: image, video.
+ */
+export function deltaToDoc(delta: unknown): TipTapNode | null {
+  const ops = (delta as { ops?: unknown })?.ops
+  if (!Array.isArray(ops)) return null
+  const blocks: TipTapNode[] = []
+  let line: TipTapNode[] = []
+  const marksOf = (attrs: Record<string, unknown> = {}) => {
+    const marks: NonNullable<TipTapNode["marks"]> = ["bold", "italic", "underline", "code"].filter(mark => attrs[mark]).map(type => ({ type }))
+    if (typeof attrs.link === "string") {
+      // Koows saved bare links like "example.com"; treat them as external, as koows.com does.
+      const href = /^([a-z][a-z0-9+.-]*:|#|\/)/i.test(attrs.link) ? attrs.link : `https://${attrs.link}`
+      marks.push({ type: "link", attrs: { href } })
+    }
+    return marks.length ? marks : undefined
+  }
+  function endLine(attrs: Record<string, unknown> = {}) {
+    const content = line
+    line = []
+    const last = blocks[blocks.length - 1]
+    if (attrs["code-block"]) {
+      const text = content.map(nodeText).join("")
+      if (last?.type === "codeBlock") last.content![0].text += `\n${text}`
+      else blocks.push({ type: "codeBlock", attrs: typeof attrs["code-block"] === "string" ? { language: attrs["code-block"] } : {}, content: [{ type: "text", text }] })
+      return
+    }
+    if (!content.length) return
+    const paragraph = { type: "paragraph", content }
+    const list = attrs.list === "ordered" ? "orderedList" : attrs.list ? "bulletList" : null
+    if (list) {
+      const item = { type: "listItem", content: [paragraph] }
+      if (last?.type === list) last.content!.push(item)
+      else blocks.push({ type: list, content: [item] })
+    } else if (Number(attrs.header) >= 1 && Number(attrs.header) <= 4) blocks.push({ type: "heading", attrs: { level: Number(attrs.header) }, content })
+    else if (attrs.blockquote) blocks.push({ type: "blockquote", content: [paragraph] })
+    else blocks.push(paragraph)
+  }
+  for (const op of ops as DeltaOp[]) {
+    if (typeof op?.insert === "string") {
+      op.insert.split("\n").forEach((text, index) => {
+        if (index > 0) endLine(op.attributes)
+        if (text) line.push({ type: "text", text, marks: marksOf(op.attributes) })
+      })
+    } else if (op?.insert && typeof op.insert === "object") {
+      const embed = op.insert as { image?: unknown; video?: unknown }
+      if (line.length) endLine()
+      if (typeof embed.image === "string") blocks.push({ type: "image", attrs: { src: embed.image, alt: typeof op.attributes?.alt === "string" ? op.attributes.alt : "" } })
+      else if (typeof embed.video === "string") blocks.push({ type: "embed", attrs: { src: embed.video } })
+    }
+  }
+  if (line.length) endLine()
+  return { type: "doc", content: blocks }
+}
+
 export function jsonLd(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c")
 }

@@ -43,7 +43,7 @@ const hits = await blog.searchStories("store")
 const all = await blog.getSitemapStories()         // every published story, for sitemaps
 
 if (story) {
-  const { content, toc } = prepareDocument(story.editor_version === 2 ? story.editor : null, story.title)
+  const { content, toc } = prepareDocument(story.editor, story.title)  // editor is TipTap for new and old (Quill) stories
   const body = renderContent(content)               // React elements
 }
 ```
@@ -69,6 +69,7 @@ New self-hosted sites need an `apiKey`.
 | `getRelated(id)` | Related stories, `[]` on failure |
 | `searchStories(query)` | Matching stories, `[]` on failure |
 | `getSitemapStories()` | All published stories, deduplicated |
+| `deltaToDoc(delta)` | TipTap doc from a Quill delta (the SDK already applies it to old stories) |
 | `prepareDocument(doc, title)` | `{ content, toc }`: content without a duplicate title, with heading ids |
 | `renderContent(nodes)` (`@isitwa/koows/render`) | React elements for TipTap content: headings, lists, code blocks with copy, tables, FAQ, images, embeds |
 | `buildRss(stories, channel)` | RSS 2.0 XML string |

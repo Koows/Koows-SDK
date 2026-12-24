@@ -1,6 +1,6 @@
 export { createKoows, nextBlogCache } from "./client.ts"
 export type { Story, StoryDetail, StoryList, KoowsClient, KoowsOptions, KoowsRequestInit } from "./client.ts"
-export { validSlug, parsePage, parseQuery, safeImage, sizedImage, srcSet, safeLink, safeEmbed, nodeText, prepareDocument, jsonLd, legacySlug } from "./content.ts"
+export { validSlug, parsePage, parseQuery, safeImage, sizedImage, srcSet, safeLink, safeEmbed, nodeText, prepareDocument, deltaToDoc, jsonLd, legacySlug } from "./content.ts"
 export type { TipTapNode } from "./content.ts"
 export { buildRss, escapeXml } from "./rss.ts"
 export type { RssChannel } from "./rss.ts"

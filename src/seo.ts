@@ -16,7 +16,7 @@ export function listingMetadata(site: BlogSite, title: string, path: string, des
 export function postMetadata(site: BlogSite, story: StoryDetail) {
   const title = story.seo_title || story.title
   // Koows rewrites seo_description from the first paragraph (cut at 180 chars) on every edit; the excerpt is the hand-written meta description.
-  const description = story.excert || story.seo_description
+  const description = story.excert || story.seo_description || undefined
   const url = `${site.origin}/blog/${story.slug}`
   const image = safeImage(story.cover_image) || safeImage(story.featured_image) || logo(site)
   return {

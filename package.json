@@ -1,6 +1,6 @@
 {
   "name": "@isitwa/koows",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Server-side client for Koows publications: stories, search, tags, TipTap rendering, RSS and SEO.",
   "license": "MIT",
   "type": "module",
@@ -32,6 +32,14 @@
     "./render": {
       "types": "./dist/renderer.d.ts",
       "default": "./dist/renderer.js"
+    },
+    "./views": {
+      "types": "./dist/views.d.ts",
+      "default": "./dist/views.js"
+    },
+    "./track": {
+      "types": "./dist/track.d.ts",
+      "default": "./dist/track.js"
     }
   },
   "types": "./dist/index.d.ts",

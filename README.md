@@ -10,7 +10,7 @@ Works in any Node.js 18+ server: Next.js (App Router), Remix, Astro, Express, bu
 npm install @isitwa/koows
 ```
 
-`react` is only needed if you use `@isitwa/koows/render`.
+`react` is only needed if you use `@isitwa/koows/render` or `@isitwa/koows/views`.
 
 ## Get a site key
 
@@ -92,6 +92,28 @@ Ready-made themes that use all of this: [Bento](https://github.com/Koows/Bento),
 
 Call it only from server code (server components, route handlers, API routes). `createKoows` throws if it runs in a browser with an `apiKey`.
 
+### Stats: count views from your site
+
+Koows cannot see visits to a site you host yourself. Add one line to your story page and they show up in **Stories → Stats** in Koows (views, unique views, reads and where readers come from).
+
+React and Next.js:
+
+```tsx
+import { StoryViews } from "@isitwa/koows/views"
+
+<StoryViews storyId={story.id} />
+```
+
+Any other site, in browser code:
+
+```ts
+import { trackStory } from "@isitwa/koows/track"
+
+const stop = trackStory(storyId)   // call stop() if the visitor leaves the story without a page load
+```
+
+It needs no site key, sets no cookies and does nothing on `localhost`. Bots and repeat visits within 30 minutes are not counted. If your site has a Content-Security-Policy, add `https://koows.com` to `connect-src`.
+
 ### Without a key
 
 Sites that already use a verified Koows domain can keep identifying the publication by that domain:
@@ -115,6 +137,8 @@ New self-hosted sites need an `apiKey`.
 | `deltaToDoc(delta)` | TipTap doc from a Quill delta (the SDK already applies it to old stories) |
 | `prepareDocument(doc, title)` | `{ content, toc }`: content without a duplicate title, with heading ids |
 | `renderContent(nodes)` (`@isitwa/koows/render`) | React elements for TipTap content: headings, lists, code blocks with copy, tables, FAQ, images, embeds |
+| `<StoryViews storyId>` (`@isitwa/koows/views`) | Counts the story view and read in Koows Stats. Renders nothing |
+| `trackStory(storyId)` (`@isitwa/koows/track`) | The same without React. Returns a function that stops counting |
 | `buildRss(stories, channel)` | RSS 2.0 XML string |
 | `listingMetadata`, `postMetadata`, `postSchema`, `breadcrumbs`, `faqSchema` | Metadata and JSON-LD for SEO |
 | `safeLink`, `safeImage`, `safeEmbed`, `validSlug`, `parsePage`, `parseQuery`, `legacySlug` | Input and URL guards |
